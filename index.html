@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Football Group Table - Auto System</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,"Noto Sans Myanmar",sans-serif;background:#f3f6f9;color:#17202a}
+  header{background:#111827;color:white;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:15px}
+  header h1{margin:0;font-size:22px}
+  .wrap{max-width:1200px;margin:22px auto;padding:0 15px}
+  .card{background:white;border-radius:12px;padding:18px;margin-bottom:20px;box-shadow:0 3px 12px #00000012}
+  h2{margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  input,select,button{font:inherit}
+  input,select{width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:7px}
+  button{border:0;border-radius:7px;padding:10px 15px;cursor:pointer;background:#2563eb;color:white;font-weight:bold}
+  button.secondary{background:#64748b}
+  button.danger{background:#dc2626}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .table-wrap{overflow:auto}
+  table{width:100%;border-collapse:collapse;min-width:700px}
+  th,td{border:1px solid #d7dde5;padding:9px;text-align:center}
+  th{background:#ffe900}
+  td:first-child,th:first-child{text-align:left}
+  tr:nth-child(even) td{background:#fafafa}
+  
+  /* ထိပ်ဆုံး ၂ သင်း Highlight */
+  tbody tr:nth-child(1) td { background: #4ade80 !important; }
+  tbody tr:nth-child(2) td { background: #a7f3d0 !important; }
+  
+  .rank{font-weight:bold;width:45px}
+  .team{font-weight:bold}
+  .group-title{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .badge{font-size:12px;background:#e2e8f0;padding:5px 9px;border-radius:99px}
+  
+  /* Admin Panel & Match Design */
+  .admin-only { display: none; }
+  .matchcard { border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; margin-bottom: 10px; background: #f8fafc; }
+  .match-header { display: flex; gap: 10px; margin-bottom: 8px; }
+  .match-header input[type="date"], .match-header input[type="time"] { max-width: 160px; padding: 5px 8px; font-size: 13px; }
+  .matchrow { display: grid; grid-template-columns: 70px 1fr 80px 1fr 40px; gap: 8px; align-items: center; }
+  .hint { font-size:13px; color:#64748b; margin-top:8px }
+
+  /* Public View Match List */
+  .public-match { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #e2e8f0; font-weight: bold; }
+  .public-match:last-child { border-bottom: none; }
+  .public-score { background: #111827; color: white; padding: 4px 12px; border-radius: 6px; }
+  .public-date { font-size: 12px; color: #64748b; font-weight: normal; }
+
+  footer { text-align: center; margin: 30px 0; color: #94a3b8; }
+  .login-btn { background: transparent; color: #64748b; border: 1px solid #cbd5e1; font-size: 12px; padding: 5px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>၂၀၂၆ ခုနှစ်၊ ဖြူးမြို့နယ်စီမံခန့်ခွဲရေးနှင့် အုပ်ချုပ်ရေးကော်မတီ
+    ဥက္ကဌ ဖလား ရပ်ကွက် နှင့် ကျေးရွာအုပ်စု အလွတ်တန်း ဘောလုံးပြိုင်ပွဲ
+ပွဲစဉ်ဇယား</h1>
+  <span class="badge" id="modeBadge">Live View</span>
+</header>
+
+<div class="wrap">
+  <!-- Admin သမားမှ ပွဲစဉ်နှင့် နာမည်များ ပြင်ဆင်ရန် အပိုင်း -->
+  <div class="card admin-only">
+    <h2>အသင်းအမည်များ (Admin Only)</h2>
+    <div id="teamInputs"></div>
+    <div class="actions">
+      <button onclick="saveTeams()">အသင်းအမည်သိမ်းမည်</button>
+      <button class="secondary" onclick="resetAll()">Reset</button>
+    </div>
+  </div>
+
+  <div class="card admin-only">
+    <div class="group-title"><h2>ပွဲရလဒ်ထည့်ရန် (Admin Only)</h2></div>
+    <div id="matchesAdmin"></div>
+    <div class="actions">
+      <button onclick="addMatch()">+ ပွဲအသစ်ထည့်မည်</button>
+      <button class="secondary" onclick="clearMatches()">ရလဒ်များဖျက်မည်</button>
+    </div>
+  </div>
+
+  <!-- လူတိုင်း ကြည့်ရှုမည့် ပွဲစဉ်ဇယား အပိုင်း -->
+  <div class="card" id="publicMatchesCard">
+    <div class="group-title"><h2>ပွဲစဉ်များနှင့် ရလဒ်များ</h2></div>
+    <div id="matchesPublic"></div>
+  </div>
+
+  <!-- Point Table -->
+  <div id="tables"></div>
+</div>
+
+<footer>
+  <button class="login-btn" onclick="toggleAdmin()">🔑 Admin Login</button>
+</footer>
+
+<script>
+// Admin Password ပြောင်းလဲထားပါသည်
+const ADMIN_PASSWORD = "200357chit"; 
+let isAdmin = false;
+
+const groups = {A:5, B:5};
+let teams = {
+  A: ["ဇေယျဝတီ (၁)", "ဘန်းလောင်", "ဖြူးအရှေ့", "ဖြူး (၁)", "ကညွတ်ကွင်း"],
+  B: ["ဇေယျဝတီ (၂)", "ညောင်ပင်သာ", "ဖြူး (၃)", "ဖြူး (၂)", "တံခွန်တိုင်ဒေသ"]
+};
+let matches = [];
+
+function toggleAdmin(){
+  if(!isAdmin){
+    const pass = prompt("Admin Password ရိုက်ထည့်ပါ:");
+    if(pass === ADMIN_PASSWORD){
+      isAdmin = true;
+      alert("Admin စနစ်သို့ ဝင်ရောက်ပြီးပါပြီ။");
+      document.getElementById("modeBadge").innerText = "Admin Mode";
+      document.getElementById("modeBadge").style.background = "#dc2626";
+      document.getElementById("modeBadge").style.color = "white";
+      document.querySelectorAll(".admin-only").forEach(el => el.style.display = "block");
+      document.getElementById("publicMatchesCard").style.display = "none";
+      renderTeamInputs();
+      renderMatchesAdmin();
+    } else if(pass !== null) {
+      alert("Password မမှန်ပါ။");
+    }
+  } else {
+    isAdmin = false;
+    document.getElementById("modeBadge").innerText = "Live View";
+    document.getElementById("modeBadge").style.background = "#e2e8f0";
+    document.getElementById("modeBadge").style.color = "#17202a";
+    document.querySelectorAll(".admin-only").forEach(el => el.style.display = "none");
+    document.getElementById("publicMatchesCard").style.display = "block";
+  }
+}
+
+function renderTeamInputs(){
+  let s="";
+  for(const g of Object.keys(groups)){
+    s += `<div class="card" style="box-shadow:none;border:1px solid #e5e7eb"><h3>Group ${g}</h3><div class="grid">`;
+    for(let i=0;i<groups[g];i++){
+      s += `<label>Team ${i+1}<input id="team-${g}-${i}" value="${teams[g][i]}"></label>`;
+    }
+    s += `</div></div>`;
+  }
+  document.getElementById("teamInputs").innerHTML=s;
+}
+
+function saveTeams(){
+  for(const g of Object.keys(groups))
+    for(let i=0;i<groups[g];i++)
+      teams[g][i]=document.getElementById(`team-${g}-${i}`).value.trim() || `Team ${i+1}`;
+  renderAll(); save();
+}
+
+function teamOptions(g, selected){
+  return teams[g].map((t,i)=>`<option value="${i}" ${i===selected?'selected':''}>${escapeHtml(t)}</option>`).join("");
+}
+
+function renderMatchesAdmin(){
+  const box = document.getElementById("matchesAdmin");
+  if(!matches.length){box.innerHTML='<p class="hint">အခုထိ ပွဲရလဒ်မထည့်ရသေးပါ။</p>';return}
+  box.innerHTML = matches.map((m,idx)=>`
+    <div class="matchcard">
+      <div class="match-header">
+        <input type="date" value="${m.date || ''}" onchange="updateMatch(${idx},'date',this.value)">
+        <input type="time" value="${m.time || ''}" onchange="updateMatch(${idx},'time',this.value)">
+      </div>
+      <div class="matchrow">
+        <select onchange="updateMatch(${idx},'g',this.value)">${Object.keys(groups).map(g=>`<option ${m.g===g?'selected':''}>${g}</option>`).join("")}</select>
+        <select onchange="updateMatch(${idx},'home',this.value)">${teamOptions(m.g, m.home)}</select>
+        <input type="text" inputmode="numeric" placeholder="0 - 0" value="${m.score}" oninput="updateMatch(${idx},'score',this.value)">
+        <select onchange="updateMatch(${idx},'away',this.value)">${teamOptions(m.g, m.away)}</select>
+        <button class="danger" onclick="deleteMatch(${idx})">×</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderMatchesPublic(){
+  const box = document.getElementById("matchesPublic");
+  if(!matches.length){box.innerHTML='<p class="hint" style="text-align:center;padding:10px">ပွဲစဉ်များ မရှိသေးပါ။</p>';return}
+  box.innerHTML = matches.map(m => {
+    const homeName = teams[m.g] ? teams[m.g][m.home] : `Team ${m.home+1}`;
+    const awayName = teams[m.g] ? teams[m.g][m.away] : `Team ${m.away+1}`;
+    return `
+      <div class="public-match">
+        <div class="public-date">Group ${m.g} <br> ${m.date || ''} ${m.time || ''}</div>
+        <div>${escapeHtml(homeName)}</div>
+        <div class="public-score">${m.score || 'VS'}</div>
+        <div>${escapeHtml(awayName)}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function addMatch(){
+  matches.push({g:"A", home:0, away:1, score:"", date:"", time:""});
+  renderAll(); save();
+}
+
+function updateMatch(i,key,val){
+  if(key==="g"){matches[i].g=val;matches[i].home=0;matches[i].away=1}
+  else if(key==="score") matches[i].score=val;
+  else if(key==="date") matches[i].date=val;
+  else if(key==="time") matches[i].time=val;
+  else {
+    matches[i][key]=+val;
+    if(matches[i].home===matches[i].away) matches[i].away = matches[i].home===0 ? 1 : 0;
+  }
+  renderAll(); save();
+}
+
+function deleteMatch(i){matches.splice(i,1);renderAll();save()}
+function clearMatches(){if(confirm("ပွဲရလဒ်အားလုံး ဖျက်မလား?")){matches=[];renderAll();save()}}
+
+function stats(g){
+  const teamList = teams[g] || [];
+  const st = teamList.map((name, i) => ({name, pl:0, w:0, d:0, l:0, gf:0, ga:0, gd:0, pts:0, i}));
+  
+  matches.filter(m => m.g === g && /^\d+\s*[-:]\s*\d+$/.test((m.score||'').trim()) && m.home !== m.away).forEach(m => {
+    const [a, b] = m.score.split(/[-:]/).map(Number);
+    const h = st[m.home], aw = st[m.away];
+    if(h && aw){
+      h.pl++; aw.pl++; h.gf += a; h.ga += b; aw.gf += b; aw.ga += a;
+      if (a > b) { h.w++; aw.l++; h.pts += 3; }
+      else if (a < b) { aw.w++; h.l++; aw.pts += 3; }
+      else { h.d++; aw.d++; h.pts++; aw.pts++; }
+    }
+  });
+  st.forEach(x => x.gd = x.gf - x.ga);
+  return st.sort((a,b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.name.localeCompare(b.name));
+}
+
+function renderTables(){
+  let out = "";
+  for(const g of Object.keys(groups)){
+    const st = stats(g);
+    out += `<div class="card"><div class="group-title"><h2>Group ${g} Standings</h2></div>
+      <div class="table-wrap"><table><thead><tr><th>#</th><th>Team</th><th>PL</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>`;
+    st.forEach((x, i) => out += `<tr><td class="rank">${i+1}</td><td class="team">${escapeHtml(x.name)}</td><td>${x.pl}</td><td>${x.w}</td><td>${x.d}</td><td>${x.l}</td><td>${x.gf}</td><td>${x.ga}</td><td>${x.gd>0?'+':''}${x.gd}</td><td><b>${x.pts}</b></td></tr>`);
+    out += "</tbody></table></div></div>";
+  }
+  document.getElementById("tables").innerHTML = out;
+}
+
+function renderAll(){
+  if(isAdmin) renderMatchesAdmin();
+  renderMatchesPublic();
+  renderTables();
+}
+
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m])); }
+function save(){ localStorage.setItem("footballData", JSON.stringify({teams, matches})); }
+function load(){
+  try{
+    const x = JSON.parse(localStorage.getItem("footballData"));
+    if(x){ teams = x.teams || teams; matches = x.matches || []; }
+  }catch(e){}
+  renderAll();
+}
+
+load();
+</script>
+</body>
+</html>
